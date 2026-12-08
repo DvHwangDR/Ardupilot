@@ -105,6 +105,8 @@ public:
     AP_Float &filt_D_hz() { return _filt_D_hz; }
     AP_Float &slew_limit() { return _slew_rate_max; }
     AP_Float &kDff() { return _kdff; }
+    AP_Float &b_wt() { return _b_wt; }
+    AP_Float &c_wt() { return _c_wt; }
 
     float imax() const { return _kimax.get(); }
     float pdmax() const { return _kpdmax.get(); }
@@ -128,6 +130,8 @@ public:
     void set_filt_D_hz(const float v);
     void set_slew_limit(const float v);
     void set_kDff(const float v) { _kdff.set(v); }
+    void set_b_wt(const float v) { _b_wt.set(constrain_float(v, 0.0f, 1.0f)); }
+    void set_c_wt(const float v) { _c_wt.set(constrain_float(v, 0.0f, 1.0f)); }
 
     // Sets target and actual rate values for external logging (optional).
     void set_target_rate(float target) { _pid_info.target = target; }
@@ -173,6 +177,8 @@ protected:
     AP_Float _filt_D_hz;         // PID derivative filter frequency in Hz
     AP_Float _slew_rate_max;
     AP_Float _kdff;
+    AP_Float _b_wt;              // 2DOF PID proportional setpoint weight
+    AP_Float _c_wt;              // 2DOF PID derivative setpoint weight
 #if AP_FILTER_ENABLED
     AP_Int8 _notch_T_filter;
     AP_Int8 _notch_E_filter;
@@ -196,6 +202,7 @@ protected:
     float _derivative;        // derivative value to enable filtering
     int8_t _slew_limit_scale;
     float _target_derivative; // target derivative value to enable dff
+    float _deriv_input_last;  // previous (c * target - measurement) for 2DOF derivative
 #if AP_FILTER_ENABLED
     NotchFilterFloat* _target_notch;
     NotchFilterFloat* _error_notch;

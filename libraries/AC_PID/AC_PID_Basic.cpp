@@ -46,6 +46,20 @@ const AP_Param::GroupInfo AC_PID_Basic::var_info[] = {
     // @Description: FF Gain which produces an output that is proportional to the magnitude of the target
     AP_GROUPINFO_FLAGS_DEFAULT_POINTER("FF",   6, AC_PID_Basic, _kff, default_kff),
 
+    // @Param: B_WT
+    // @DisplayName: PID 2DOF proportional setpoint weight
+    // @Description: Setpoint weight (b) applied to the P term in 2DOF PID mode
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("B_WT", 7, AC_PID_Basic, _b_wt, 1.0f),
+
+    // @Param: C_WT
+    // @DisplayName: PID 2DOF derivative setpoint weight
+    // @Description: Setpoint weight (c) applied to the D term in 2DOF PID mode (0 = derivative on measurement)
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("C_WT", 8, AC_PID_Basic, _c_wt, 1.0f),
+
     AP_GROUPEND
 };
 
@@ -90,30 +104,36 @@ float AC_PID_Basic::update_all(float target, float measurement, float dt, bool l
         // Reset filters to match the current inputs
         _reset_filter = false;
         _error = _target - measurement;
+        _deriv_input_last = (_c_wt * _target) - measurement;
         _derivative = 0.0f;
     } else {
         float error_last = _error;
         _error += get_filt_E_alpha(dt) * ((_target - measurement) - _error);
 
-        // Compute and low-pass filter the error derivative (D term)
+        const float deriv_input = (_c_wt * _target) - measurement;
+        // Compute and low-pass filter the derivative (supports 2DOF weight c)
         if (is_positive(dt)) {
-            float derivative = (_error - error_last) / dt;
+            const float derivative = is_equal(_c_wt.get(), 1.0f)
+                ? (_error - error_last) / dt
+                : (deriv_input - _deriv_input_last) / dt;
             _derivative += get_filt_D_alpha(dt) * (derivative - _derivative);
         }
+        _deriv_input_last = deriv_input;
     }
 
     // update I term
     update_i(dt, limit_neg, limit_pos);
 
-    const float P_out = _error * _kp;
+    const float p_error = is_equal(_b_wt.get(), 1.0f) ? _error : ((_b_wt * _target) - measurement);
+    const float P_out = p_error * _kp;
     const float D_out = _derivative * _kd;
 
     _pid_info.target = _target;
     _pid_info.actual = measurement;
     _pid_info.error = _error;
-    _pid_info.P = _error * _kp;
+    _pid_info.P = P_out;
     _pid_info.I = _integrator;
-    _pid_info.D = _derivative * _kd;
+    _pid_info.D = D_out;
     _pid_info.FF = _target * _kff;
 
     return P_out + _integrator + D_out + _target * _kff;

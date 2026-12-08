@@ -44,6 +44,20 @@ const AP_Param::GroupInfo AC_PID_2D::var_info[] = {
     // @Description: FF Gain which produces an output that is proportional to the magnitude of the target
     AP_GROUPINFO_FLAGS_DEFAULT_POINTER("FF",    6, AC_PID_2D, _kff, default_kff),
 
+    // @Param: B_WT
+    // @DisplayName: PID 2DOF proportional setpoint weight
+    // @Description: Setpoint weight (b) applied to the P term in 2DOF PID mode
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("B_WT", 7, AC_PID_2D, _b_wt, 1.0f),
+
+    // @Param: C_WT
+    // @DisplayName: PID 2DOF derivative setpoint weight
+    // @Description: Setpoint weight (c) applied to the D term in 2DOF PID mode (0 = derivative on measurement)
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("C_WT", 8, AC_PID_2D, _c_wt, 1.0f),
+
     AP_GROUPEND
 };
 
@@ -82,6 +96,7 @@ Vector2f AC_PID_2D::update_all(const Vector2f &target, const Vector2f &measureme
         // Reset filters to match the current inputs
         _reset_filter = false;
         _error = _target - measurement;
+        _deriv_input_last = (_target * _c_wt) - measurement;
         // Reset the derivative to avoid transients
         _derivative.zero();
     } else {
@@ -89,20 +104,27 @@ Vector2f AC_PID_2D::update_all(const Vector2f &target, const Vector2f &measureme
         // Apply first-order low-pass filter to error
         _error += ((_target - measurement) - _error) * get_filt_E_alpha(dt);
 
+        const Vector2f deriv_input{(_target * _c_wt) - measurement};
         // Compute and low-pass filter the derivative
         if (is_positive(dt)) {
-            const Vector2f derivative{(_error - error_last) / dt};
+            const Vector2f derivative = is_equal(_c_wt.get(), 1.0f)
+                ? (_error - error_last) / dt
+                : (deriv_input - _deriv_input_last) / dt;
             _derivative += (derivative - _derivative) * get_filt_D_alpha(dt);
         }
+        _deriv_input_last = deriv_input;
     }
 
     // update I term
     update_i(dt, limit);
- 
+
+    const Vector2f p_error = is_equal(_b_wt.get(), 1.0f) ? _error : ((_target * _b_wt) - measurement);
+    const Vector2f P_out = p_error * _kp;
+
     _pid_info_x.target = _target.x;
     _pid_info_x.actual = measurement.x;
     _pid_info_x.error = _error.x;
-    _pid_info_x.P = _error.x * _kp;
+    _pid_info_x.P = P_out.x;
     _pid_info_x.I = _integrator.x;
     _pid_info_x.D = _derivative.x * _kd;
     _pid_info_x.FF = _target.x * _kff;
@@ -110,13 +132,13 @@ Vector2f AC_PID_2D::update_all(const Vector2f &target, const Vector2f &measureme
     _pid_info_y.target = _target.y;
     _pid_info_y.actual = measurement.y;
     _pid_info_y.error = _error.y;
-    _pid_info_y.P = _error.y * _kp;
+    _pid_info_y.P = P_out.y;
     _pid_info_y.I = _integrator.y;
     _pid_info_y.D = _derivative.y * _kd;
     _pid_info_y.FF = _target.y * _kff;
 
     // Return total control output: P + I + D + FF terms
-    return _error * _kp + _integrator + _derivative * _kd + _target * _kff;
+    return P_out + _integrator + _derivative * _kd + _target * _kff;
 }
 
 Vector2f AC_PID_2D::update_all(const Vector3f &target, const Vector3f &measurement, float dt, const Vector3f &limit)
@@ -146,7 +168,7 @@ void AC_PID_2D::update_i(float dt, const Vector2f &limit)
 
 Vector2f AC_PID_2D::get_p() const
 {
-    return _error * _kp;
+    return Vector2f{_pid_info_x.P, _pid_info_y.P};
 }
 
 const Vector2f& AC_PID_2D::get_i() const

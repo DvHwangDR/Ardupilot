@@ -177,6 +177,7 @@ static const struct {
     { "bfx",                MultiCopter::create },
     { "djix",               MultiCopter::create },
     { "cwx",                MultiCopter::create },
+    { "f330",               MultiCopter::create },
     { "hexa",               MultiCopter::create },
     { "hexax",              MultiCopter::create },
     { "hexa-cwx",           MultiCopter::create },

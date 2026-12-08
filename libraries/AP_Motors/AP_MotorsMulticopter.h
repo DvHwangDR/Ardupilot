@@ -207,6 +207,14 @@ protected:
     // scaling for booster motor throttle
     AP_Float            _boost_scale;
 
+    // physical mixer enable and F330 aerodynamic/geometric parameters
+    AP_Int8             _phys_mix_enable;
+    AP_Float            _phys_arm_eff;
+    AP_Float            _phys_b_thrust;
+    AP_Float            _phys_k_psi;
+    AP_Float            _phys_omega_min;
+    AP_Float            _phys_omega_max;
+
     // motor output variables
     bool                motor_enabled[AP_MOTORS_MAX_NUM_MOTORS];    // true if motor is enabled
 

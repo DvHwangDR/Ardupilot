@@ -156,6 +156,7 @@ public:
         MOTOR_FRAME_TYPE_Y4 = 19, //Y4 Quadrotor frame
         MOTOR_FRAME_TYPE_X_COR = 20, // X8 co-rotating, old motor ordering
         MOTOR_FRAME_TYPE_CW_X_COR = 21, // X8 co-rotating, clockwise motor ordering
+        MOTOR_FRAME_TYPE_F330 = 22, // X frame, F330 physical ordering (1:FL-CCW, 2:FR-CW, 3:BR-CCW, 4:BL-CW)
     };
 
 

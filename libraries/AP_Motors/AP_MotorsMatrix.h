@@ -111,6 +111,7 @@ public:
 protected:
     // output - sends commands to the motors
     void                output_armed_stabilizing() override;
+    void                output_armed_stabilizing_physical();
 
     // check for failed motor
     void                check_for_failed_motor(float throttle_thrust_best);

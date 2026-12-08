@@ -53,6 +53,8 @@ public:
     AP_Float &ff() { return _kff;}
     AP_Float &filt_E_hz() { return _filt_E_hz; }
     AP_Float &filt_D_hz() { return _filt_D_hz; }
+    AP_Float &b_wt() { return _b_wt; }
+    AP_Float &c_wt() { return _c_wt; }
     float imax() const { return _kimax.get(); }
     float get_filt_E_alpha(float dt) const;
     float get_filt_D_alpha(float dt) const;
@@ -65,6 +67,8 @@ public:
     void set_imax(float v) { _kimax.set(fabsf(v)); }
     void set_filt_E_hz(float hz) { _filt_E_hz.set(fabsf(hz)); }
     void set_filt_D_hz(float hz) { _filt_D_hz.set(fabsf(hz)); }
+    void set_b_wt(float v) { _b_wt.set(constrain_float(v, 0.0f, 1.0f)); }
+    void set_c_wt(float v) { _c_wt.set(constrain_float(v, 0.0f, 1.0f)); }
 
     // Sets the integrator directly or based on a target, measurement, or error.
     // Result is clamped to IMAX length.
@@ -89,11 +93,14 @@ protected:
     AP_Float _kimax;
     AP_Float _filt_E_hz;         // PID error filter frequency in Hz
     AP_Float _filt_D_hz;         // PID derivative filter frequency in Hz
+    AP_Float _b_wt;              // 2DOF PID proportional setpoint weight
+    AP_Float _c_wt;              // 2DOF PID derivative setpoint weight
 
     // internal variables
     Vector2f    _target;        // target value to enable filtering
     Vector2f    _error;         // error value to enable filtering
     Vector2f    _derivative;    // last derivative from low-pass filter
+    Vector2f    _deriv_input_last; // previous (c * target - measurement) for 2DOF derivative
     Vector2f    _integrator;    // integrator value
     bool        _reset_filter;  // true when input filter should be reset during next call to update_all
 

@@ -96,6 +96,20 @@ const AP_Param::GroupInfo AC_PID::var_info[] = {
     AP_GROUPINFO("NEF", 16, AC_PID, _notch_E_filter, 0),
 #endif
 
+    // @Param: B_WT
+    // @DisplayName: PID 2DOF proportional setpoint weight
+    // @Description: Setpoint weight (b) applied to the P term in 2DOF PID mode
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("B_WT", 17, AC_PID, _b_wt, 1.0f),
+
+    // @Param: C_WT
+    // @DisplayName: PID 2DOF derivative setpoint weight
+    // @Description: Setpoint weight (c) applied to the D term in 2DOF PID mode (0 = derivative on measurement)
+    // @Range: 0.0 1.0
+    // @User: Advanced
+    AP_GROUPINFO("C_WT", 18, AC_PID, _c_wt, 1.0f),
+
     AP_GROUPEND
 };
 
@@ -227,6 +241,7 @@ float AC_PID::update_all(float target, float measurement, float dt, bool limit, 
         // Clear derivative history to avoid spikes after reset
         _derivative = 0.0f;
         _target_derivative = 0.0f;
+        _deriv_input_last = (_c_wt * _target) - measurement;
 
     } else {
 
@@ -253,20 +268,25 @@ float AC_PID::update_all(float target, float measurement, float dt, bool limit, 
         // apply notch filters before FTLD/FLTE to minimize shot noise
         _error += get_filt_E_alpha(dt) * (error - _error);
 
+        const float deriv_input = (_c_wt * _target) - measurement;
         if (is_positive(dt)) {
-            // Compute and low-pass filter the error derivative (D term)
-            float derivative = (_error - error_last) / dt;
+            // Compute and low-pass filter the derivative (supports 2DOF weight c)
+            const float derivative = is_equal(_c_wt.get(), 1.0f)
+                ? (_error - error_last) / dt
+                : (deriv_input - _deriv_input_last) / dt;
             _derivative += get_filt_D_alpha(dt) * (derivative - _derivative);
             // Calculate target derivative for D_FF contribution
             _target_derivative = (_target - target_last) / dt;
         }
+        _deriv_input_last = deriv_input;
     }
 
     // Integrate error (with wind-up protection if limit is active)
     // If limit is active, allow I-term to shrink but not grow
     update_i(dt, limit, i_scale);
 
-    float P_out = (_error * _kp);
+    const float p_error = is_equal(_b_wt.get(), 1.0f) ? _error : ((_b_wt * _target) - measurement);
+    float P_out = (p_error * _kp);
     float D_out = (_derivative * _kd);
     float I_out = _integrator;
 

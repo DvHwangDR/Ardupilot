@@ -225,6 +225,15 @@ static Motor quad_cw_x_motors[] =
     Motor(AP_MOTORS_MOT_4,  -45, AP_MOTORS_MATRIX_YAW_FACTOR_CW,  4),
 };
 
+// F330 physical motor layout matching f330_params.m (1:FL-CCW, 2:FR-CW, 3:BR-CCW, 4:BL-CW)
+static Motor quad_f330_motors[] =
+{
+    Motor(AP_MOTORS_MOT_1,  -45, AP_MOTORS_MATRIX_YAW_FACTOR_CCW, 1),
+    Motor(AP_MOTORS_MOT_2,   45, AP_MOTORS_MATRIX_YAW_FACTOR_CW,  2),
+    Motor(AP_MOTORS_MOT_3,  135, AP_MOTORS_MATRIX_YAW_FACTOR_CCW, 3),
+    Motor(AP_MOTORS_MOT_4, -135, AP_MOTORS_MATRIX_YAW_FACTOR_CW,  4),
+};
+
 #if AP_SIM_FRAME_COPTER_DOTRIACONTA_OCTAQUAD_X_ENABLED
 static Motor dotriaconta_octaquad_x_motors[] =
 {
@@ -576,6 +585,7 @@ static const FrameTemplate supported_frame_templates[] =
 #endif  // AP_SIM_FRAME_COPTER_DOTRIACONTA_OCTAQUAD_X_ENABLED
     {"djix",      4, quad_dji_x_motors},
     {"cwx",       4, quad_cw_x_motors},
+    {"f330",      4, quad_f330_motors},
     {"tilthvec",  4, tiltquad_h_vectored_motors},
     {"heli-quad", 4, heliquad_motors},
     {"hexadeca-octa", 16, hexadeca_octa_motors},

@@ -258,6 +258,47 @@ const AP_Param::GroupInfo AP_MotorsMulticopter::var_info[] = {
     // @User: Advanced
     AP_GROUPINFO("IDLE_SEC", 45, AP_MotorsMulticopter, _idle_time_delay_s, 0),
 
+    // @Param: PHYS_MIX
+    // @DisplayName: Physical Quad-X mixer enable
+    // @Description: Enable explicit physical allocation matrix (T, tau_x, tau_y, tau_z -> F_i -> omega_i) matching Simulink Mixer_Invert
+    // @Values: 0:Disable,1:Enable
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_MIX", 46, AP_MotorsMulticopter, _phys_mix_enable, 0),
+
+    // @Param: PHYS_PARM
+    // @DisplayName: Physical effective arm length
+    // @Description: Effective moment arm p_arm = l / sqrt(2) for Quad-X physical mixer
+    // @Units: m
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_PARM", 47, AP_MotorsMulticopter, _phys_arm_eff, 0.1166726f),
+
+    // @Param: PHYS_B
+    // @DisplayName: Physical thrust coefficient
+    // @Description: Rotor thrust coefficient b = CT * rho * D^4 / (4 * pi^2) such that F = b * omega^2
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_B", 48, AP_MotorsMulticopter, _phys_b_thrust, 5.5546982e-6f),
+
+    // @Param: PHYS_KPSI
+    // @DisplayName: Physical yaw torque-to-thrust ratio
+    // @Description: Ratio k_psi = d / b relating yaw torque to rotor thrust
+    // @Units: m
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_KPSI", 49, AP_MotorsMulticopter, _phys_k_psi, 0.0212876f),
+
+    // @Param: PHYS_WMIN
+    // @DisplayName: Physical minimum rotor angular speed
+    // @Description: Minimum rotor speed omega_min mapped to actuator 0.0
+    // @Units: rad/s
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_WMIN", 50, AP_MotorsMulticopter, _phys_omega_min, 150.0f),
+
+    // @Param: PHYS_WMAX
+    // @DisplayName: Physical maximum rotor angular speed
+    // @Description: Maximum rotor speed omega_max mapped to actuator 1.0
+    // @Units: rad/s
+    // @User: Advanced
+    AP_GROUPINFO("PHYS_WMAX", 51, AP_MotorsMulticopter, _phys_omega_max, 1257.13f),
+
     AP_GROUPEND
 };
 

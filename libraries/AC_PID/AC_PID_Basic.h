@@ -28,7 +28,7 @@ public:
     void update_i(float dt, bool limit_neg, bool limit_pos);
 
     // get results from pid controller
-    float get_p() const WARN_IF_UNUSED { return _error * _kp; }
+    float get_p() const WARN_IF_UNUSED { return _pid_info.P; }
     float get_i() const WARN_IF_UNUSED { return _integrator; }
     float get_d() const WARN_IF_UNUSED { return _derivative * _kd; }
     float get_ff() const WARN_IF_UNUSED { return _target * _kff; }
@@ -50,6 +50,8 @@ public:
     AP_Float &ff() WARN_IF_UNUSED { return _kff;}
     AP_Float &filt_E_hz() WARN_IF_UNUSED { return _filt_E_hz; }
     AP_Float &filt_D_hz() WARN_IF_UNUSED { return _filt_D_hz; }
+    AP_Float &b_wt() WARN_IF_UNUSED { return _b_wt; }
+    AP_Float &c_wt() WARN_IF_UNUSED { return _c_wt; }
     float imax() const WARN_IF_UNUSED { return _kimax.get(); }
     float get_filt_E_alpha(float dt) const WARN_IF_UNUSED;
     float get_filt_D_alpha(float dt) const WARN_IF_UNUSED;
@@ -62,6 +64,8 @@ public:
     void set_imax(float v) { _kimax.set(fabsf(v)); }
     void set_filt_E_hz(float hz) { _filt_E_hz.set(fabsf(hz)); }
     void set_filt_D_hz(float hz) { _filt_D_hz.set(fabsf(hz)); }
+    void set_b_wt(float v) { _b_wt.set(constrain_float(v, 0.0f, 1.0f)); }
+    void set_c_wt(float v) { _c_wt.set(constrain_float(v, 0.0f, 1.0f)); }
 
     // Sets the integrator directly, with overloads supporting raw I value, target + measurement, or error.
     // Internally clamps to IMAX.
@@ -84,11 +88,14 @@ protected:
     AP_Float _kimax;
     AP_Float _filt_E_hz;         // PID error filter frequency in Hz
     AP_Float _filt_D_hz;         // PID derivative filter frequency in Hz
+    AP_Float _b_wt;              // 2DOF PID proportional setpoint weight
+    AP_Float _c_wt;              // 2DOF PID derivative setpoint weight
 
     // internal variables
     float _target;      // target value to enable filtering
     float _error;       // error value to enable filtering
     float _derivative;  // last derivative for low-pass filter
+    float _deriv_input_last; // previous (c * target - measurement) for 2DOF derivative
     float _integrator;  // integrator value
     bool _reset_filter; // true when input filter should be reset during next call to set_input
 

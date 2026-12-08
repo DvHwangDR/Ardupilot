@@ -169,7 +169,10 @@ void AP_MotorsMatrix::output_to_motors()
             // set motor output based on thrust requests
             for (i = 0; i < AP_MOTORS_MAX_NUM_MOTORS; i++) {
                 if (motor_enabled[i]) {
-                    set_actuator_with_slew(_actuator[i], thr_lin.thrust_to_actuator(_thrust_rpyt_out[i]));
+                    const float target_actuator = (_phys_mix_enable == 1)
+                        ? _thrust_rpyt_out[i]
+                        : thr_lin.thrust_to_actuator(_thrust_rpyt_out[i]);
+                    set_actuator_with_slew(_actuator[i], target_actuator);
                 }
             }
             break;
@@ -213,6 +216,11 @@ float AP_MotorsMatrix::boost_ratio(float boost_value, float normal_value) const
 // includes new scaling stability patch
 void AP_MotorsMatrix::output_armed_stabilizing()
 {
+    if (_phys_mix_enable == 1) {
+        output_armed_stabilizing_physical();
+        return;
+    }
+
     // apply voltage and air pressure compensation
     const float compensation_gain = thr_lin.get_compensation_gain(); // compensation for battery voltage and altitude
 
@@ -402,6 +410,90 @@ void AP_MotorsMatrix::output_armed_stabilizing()
 
     // check for failed motor
     check_for_failed_motor(throttle_thrust_best_plus_adj);
+}
+
+// Explicit physical Quad-X allocation matching Simulink Mixer_Invert:
+//   Motor 1 (index 0): Front-Left  (CCW)
+//   Motor 2 (index 1): Front-Right (CW)
+//   Motor 3 (index 2): Rear-Right  (CCW)
+//   Motor 4 (index 3): Rear-Left   (CW)
+//     F_1 = T/4 + tau_x/(4*p_arm) + tau_y/(4*p_arm) + tau_z/(4*k_psi)
+//     F_2 = T/4 - tau_x/(4*p_arm) + tau_y/(4*p_arm) - tau_z/(4*k_psi)
+//     F_3 = T/4 - tau_x/(4*p_arm) - tau_y/(4*p_arm) + tau_z/(4*k_psi)
+//     F_4 = T/4 + tau_x/(4*p_arm) - tau_y/(4*p_arm) - tau_z/(4*k_psi)
+// Inputs _roll_in, _pitch_in, _yaw_in are physical torques (N*m).
+// Output _thrust_rpyt_out[i] is normalized rotor speed (omega - omega_min) / (omega_max - omega_min) in [0, 1].
+void AP_MotorsMatrix::output_armed_stabilizing_physical()
+{
+    const float p_arm = _phys_arm_eff.get();
+    const float b_thrust = _phys_b_thrust.get();
+    const float k_psi = _phys_k_psi.get();
+    const float omega_min = _phys_omega_min.get();
+    const float omega_max = _phys_omega_max.get();
+
+    if (!is_positive(p_arm) || !is_positive(b_thrust) || !is_positive(k_psi) || omega_max <= omega_min) {
+        for (uint8_t i = 0; i < 4; i++) {
+            if (motor_enabled[i]) {
+                _thrust_rpyt_out[i] = 0.0f;
+            }
+        }
+        return;
+    }
+
+    const float tau_x = _roll_in + _roll_in_ff;
+    const float tau_y = _pitch_in + _pitch_in_ff;
+    const float tau_z = _yaw_in + _yaw_in_ff;
+
+    float throttle = get_throttle();
+    if (throttle <= 0.0f) {
+        throttle = 0.0f;
+        limit.throttle_lower = true;
+    }
+    if (throttle >= _throttle_thrust_max) {
+        throttle = _throttle_thrust_max;
+        limit.throttle_upper = true;
+    }
+
+    const float F_min = b_thrust * sq(omega_min);
+    const float F_max = b_thrust * sq(omega_max);
+    const float T_min = 4.0f * F_min;
+    const float T_max = 4.0f * F_max;
+    const float T = T_min + throttle * (T_max - T_min);
+
+    const float inv_4p = 0.25f / p_arm;
+    const float inv_4k = 0.25f / k_psi;
+    const float T_quarter = 0.25f * T;
+
+    float F[4];
+    F[0] = T_quarter + tau_x * inv_4p + tau_y * inv_4p + tau_z * inv_4k;
+    F[1] = T_quarter - tau_x * inv_4p + tau_y * inv_4p - tau_z * inv_4k;
+    F[2] = T_quarter - tau_x * inv_4p - tau_y * inv_4p + tau_z * inv_4k;
+    F[3] = T_quarter + tau_x * inv_4p - tau_y * inv_4p - tau_z * inv_4k;
+
+    const float omega_span = omega_max - omega_min;
+    for (uint8_t i = 0; i < 4; i++) {
+        if (!motor_enabled[i]) {
+            continue;
+        }
+        if (F[i] <= F_min) {
+            F[i] = F_min;
+            limit.throttle_lower = true;
+            limit.roll = true;
+            limit.pitch = true;
+            limit.yaw = true;
+        } else if (F[i] >= F_max) {
+            F[i] = F_max;
+            limit.throttle_upper = true;
+            limit.roll = true;
+            limit.pitch = true;
+            limit.yaw = true;
+        }
+        const float omega_i = sqrtf(F[i] / b_thrust);
+        _thrust_rpyt_out[i] = constrain_float((omega_i - omega_min) / omega_span, 0.0f, 1.0f);
+    }
+
+    _throttle_out = throttle;
+    check_for_failed_motor(throttle);
 }
 
 // check for failed motor
@@ -597,6 +689,17 @@ bool AP_MotorsMatrix::setup_quad_matrix(motor_frame_type frame_type)
             { -135, AP_MOTORS_MATRIX_YAW_FACTOR_CCW,  3 },
             {  -45, AP_MOTORS_MATRIX_YAW_FACTOR_CW,   4 },
             {  135, AP_MOTORS_MATRIX_YAW_FACTOR_CW,   2 },
+        };
+        add_motors(motors, ARRAY_SIZE(motors));
+        break;
+    }
+    case MOTOR_FRAME_TYPE_F330: {
+        _frame_type_string = "F330";
+        static const AP_MotorsMatrix::MotorDef motors[] {
+            {  -45, AP_MOTORS_MATRIX_YAW_FACTOR_CCW,  1 },
+            {   45, AP_MOTORS_MATRIX_YAW_FACTOR_CW,   2 },
+            {  135, AP_MOTORS_MATRIX_YAW_FACTOR_CCW,  3 },
+            { -135, AP_MOTORS_MATRIX_YAW_FACTOR_CW,   4 },
         };
         add_motors(motors, ARRAY_SIZE(motors));
         break;
